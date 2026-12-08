@@ -1,0 +1,36 @@
+name: Build Windows EXE
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: تحميل ملفات المشروع
+        uses: actions/checkout@v4
+
+      - name: إعداد Python 3.8 (متوافق مع ويندوز 7)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.8'
+          architecture: 'x64'
+
+      - name: تثبيت المكتبات وأداة PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: بناء ملف EXE
+        run: |
+          pyinstaller --noconsole --onedir --name="Word2016Pro" --collect-all qtawesome --collect-all PyQt5 main.py
+
+      - name: رفع البرنامج الجاهز للتحميل
+        uses: actions/upload-artifact@v4
+        with:
+          name: Word2016Pro-Windows7-x64
+          path: dist/Word2016Pro/
