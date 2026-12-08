@@ -1,0 +1,9 @@
+# Word Pro - Windows 7 (64-bit) compatible stack. Use Python 3.8 (last Python that supports Windows 7).
+# PyQt5 wheels for Windows ship Qt 5.15.2 (Chromium 83) which still runs on Windows 7.
+PyQt5==5.15.9
+PyQt5-Qt5==5.15.2
+PyQtWebEngine==5.15.6
+PyQtWebEngine-Qt5==5.15.2
+qtawesome==1.2.3
+python-docx==1.1.2
+beautifulsoup4==4.12.3
