@@ -638,6 +638,15 @@ class Ribbon(QWidget):
         g.add(pb, 1, 1)
         pg.add(g)
 
+        # --- التراجع / الإعادة (بجانب الحافظة)
+        g = Group("تراجع")
+        g.add(self._b("تراجع", ico("fa5s.undo-alt", "#2B579A"),
+                      "تراجع  Undo (Ctrl+Z)\nإلغاء آخر إجراء", "undo", large=True, key="undo"), 0, 0, 2, 1)
+        g.add(self._b("إعادة", ico("fa5s.redo-alt", "#2B579A"),
+                      "إعادة  Redo (Ctrl+Y)\nإعادة الإجراء الذي تم التراجع عنه", "redo", large=True, key="redo"),
+              0, 1, 2, 1)
+        pg.add(g)
+
         # --- الخط
         g = Group("الخط")
         self.font_cb = QFontComboBox()
@@ -846,6 +855,16 @@ class Ribbon(QWidget):
                                       "بلا لون")
         self.cell_shade.picked.connect(lambda c: self._emit("tableshade", c))
         self.table_group.add(self.cell_shade, 0, 4, 1, 1)
+        self.table_group.add(self._b("", ico("fa5s.align-right", "#2B579A"), "محاذاة الجدول إلى اليمين",
+                                     "tableop", "alignRight"), 0, 5, 1, 1)
+        self.table_group.add(self._b("", ico("fa5s.align-center", "#2B579A"), "توسيط الجدول",
+                                     "tableop", "alignCenter"), 0, 6, 1, 1)
+        self.table_group.add(self._b("", ico("fa5s.align-left", "#2B579A"), "محاذاة الجدول إلى اليسار",
+                                     "tableop", "alignLeft"), 0, 7, 1, 1)
+        self.table_group.add(self._b("عرض كامل", ico("fa5s.arrows-alt-h", "#548235"),
+                                     "جعل الجدول بعرض الصفحة", "tableop", "fitWidth"), 1, 5, 1, 2)
+        self.table_group.add(self._b("أعمدة متساوية", ico("fa5s.columns", "#548235"),
+                                     "توزيع الأعمدة بالتساوي", "tableop", "equalCols"), 1, 7, 1, 2)
         pg.add(self.table_group)
 
         # --- أدوات الصورة/الشكل (سياقية)
@@ -979,6 +998,9 @@ class Ribbon(QWidget):
         """تحديث توهّج الأزرار وصناديق الخط/الحجم حسب حالة التحديد (من QWebChannel)."""
         for k in ("bold", "italic", "underline", "strike", "sub", "sup"):
             self.btn[k].setChecked(bool(st.get(k)))
+        if "canUndo" in st:
+            self.btn["undo"].setEnabled(bool(st.get("canUndo")))
+            self.btn["redo"].setEnabled(bool(st.get("canRedo")))
         lst = st.get("list", "")
         self.btn["ul"].setChecked(lst == "ul")
         self.btn["ol"].setChecked(lst == "ol")

@@ -733,8 +733,23 @@ class DocxWriter:
             cellsets.append(cs)
             ncols = max(ncols, sum(max(1, int(c.get("colspan", 1) or 1)) for c in cs))
         cw = float(ctx.get("cw", 160))
-        colw = cw / ncols
-        t = sink.table(len(rows), ncols, cw)
+        # عرض الجدول وموضعه وأعمدته كما ضبطها المستخدم بالسحب
+        tst = parse_style(el.get("style"))
+        PX = 25.4 / 96.0
+        twpx = css_len_pt(tst.get("width"))
+        tw_mm = min(cw, twpx / 2.8346) if twpx else cw
+        tw_mm = max(10.0, tw_mm)
+        cols_mm = None
+        cg = el.find("colgroup", recursive=False)
+        if cg is not None:
+            ws = [css_len_pt(c.get("style") and parse_style(c.get("style")).get("width")) for c in cg.find_all("col")]
+            if len(ws) == ncols and all(ws):
+                tot = float(sum(ws))
+                cols_mm = [tw_mm * w / tot for w in ws]
+        if not cols_mm:
+            cols_mm = [tw_mm / ncols] * ncols
+        colw = tw_mm / ncols
+        t = sink.table(len(rows), ncols, tw_mm)
         cls = el.get("class") or []
         if "nb" not in cls:
             try:
@@ -746,8 +761,34 @@ class DocxWriter:
         if el.get("dir") == "rtl":
             tblPr.append(OxmlElement("w:bidiVisual"))
         for row in t.rows:
-            for c in row.cells:
-                c.width = Mm(colw)
+            for ci_, c in enumerate(row.cells):
+                c.width = Mm(cols_mm[min(ci_, ncols - 1)])
+        try:
+            for gi, gc in enumerate(t._tbl.tblGrid.findall(qn("w:gridCol"))):
+                gc.set(qn("w:w"), str(int(cols_mm[min(gi, ncols - 1)] * 56.693)))
+            tw_el = tblPr.find(qn("w:tblW"))
+            if tw_el is None:
+                tw_el = OxmlElement("w:tblW")
+                tblPr.append(tw_el)
+            tw_el.set(qn("w:type"), "dxa")
+            tw_el.set(qn("w:w"), str(int(tw_mm * 56.693)))
+            ml_s, mr_s = (tst.get("margin-left") or "").strip(), (tst.get("margin-right") or "").strip()
+            for old in tblPr.findall(qn("w:jc")) + tblPr.findall(qn("w:tblInd")):
+                tblPr.remove(old)
+            if ml_s == "auto" and mr_s == "auto":
+                jc = OxmlElement("w:jc"); jc.set(qn("w:val"), "center"); tblPr.append(jc)
+            elif ml_s == "auto":
+                jc = OxmlElement("w:jc"); jc.set(qn("w:val"), "left" if el.get("dir") == "rtl" else "right")
+                tblPr.append(jc)
+            elif ml_s:
+                mlp = css_len_pt(ml_s) or 0
+                if mlp > 1:
+                    ind = OxmlElement("w:tblInd")
+                    ind.set(qn("w:w"), str(int(mlp * 20)))
+                    ind.set(qn("w:type"), "dxa")
+                    tblPr.append(ind)
+        except Exception:
+            pass
         occ = [[False] * ncols for _ in rows]
         for ri, cs in enumerate(cellsets):
             ci = 0
@@ -1185,12 +1226,58 @@ class DocxReader:
             rows_html.append("<tr>%s</tr>" % "".join(cells))
         no_border = t.style is None or "Grid" not in (t.style.name or "")
         cls = "wt nb" if no_border and not self._has_borders(t) else "wt"
-        return '<table class="%s"%s><tbody>%s</tbody></table>' % (cls, ' dir="rtl"' if rtl else "", "".join(rows_html))
+        extra = ""
+        cgh = ""
+        try:
+            pr = t._tbl.tblPr
+            sec_w = (int(self.sec.page_width) - int(self.sec.left_margin) - int(self.sec.right_margin)) / 36000.0 if self.sec.page_width else 160
+            cw_px = sec_w / 0.264583
+            grid = [int(g.get(qn("w:w"))) for g in t._tbl.tblGrid.findall(qn("w:gridCol")) if g.get(qn("w:w"))]
+            gtot = float(sum(grid)) if grid else 0
+            twe = pr.find(qn("w:tblW")) if pr is not None else None
+            wpx = None
+            if twe is not None and twe.get(qn("w:type")) == "dxa" and twe.get(qn("w:w")):
+                wpx = int(twe.get(qn("w:w"))) / 56.693 / 0.264583
+            elif gtot:
+                wpx = gtot / 56.693 / 0.264583
+            st = []
+            if wpx and wpx < cw_px - 3:
+                st.append("width:%dpx" % round(wpx))
+                jc = pr.find(qn("w:jc")) if pr is not None else None
+                jv = jc.get(qn("w:val")) if jc is not None else None
+                ind = pr.find(qn("w:tblInd")) if pr is not None else None
+                if jv == "center":
+                    st.append("margin-left:auto;margin-right:auto")
+                elif jv in ("right", "end") and not rtl or (jv in ("left", "start") and rtl):
+                    st.append("margin-left:auto;margin-right:0px")
+                elif ind is not None and ind.get(qn("w:w")):
+                    st.append("margin-left:%dpx" % round(int(ind.get(qn("w:w"))) / 15.0))
+                if len(grid) == ncols_of(trs) and gtot:
+                    cgh = "<colgroup>%s</colgroup>" % "".join(
+                        '<col style="width:%.1fpx">' % (wpx * g / gtot) for g in grid)
+            if st:
+                extra = ' style="%s"' % ";".join(st)
+        except Exception:
+            extra = ""
+            cgh = ""
+        return '<table class="%s"%s%s>%s<tbody>%s</tbody></table>' % (
+            cls, ' dir="rtl"' if rtl else "", extra, cgh, "".join(rows_html))
 
     @staticmethod
     def _has_borders(t):
         pr = t._tbl.tblPr
         return pr is not None and pr.find(qn("w:tblBorders")) is not None
+
+
+def ncols_of(trs):
+    n = 1
+    for tr in trs:
+        m = 0
+        for tc in tr.findall(qn("w:tc")):
+            g = tc.tcPr.find(qn("w:gridSpan")) if tc.tcPr is not None else None
+            m += int(g.get(qn("w:val"))) if g is not None else 1
+        n = max(n, m)
+    return n
 
 
 def docx_open(path):

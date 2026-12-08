@@ -304,6 +304,7 @@ class MainWindow(QWidget):
         br.hfMode.connect(lambda on: r.set_hf_mode("x" if on else ""))
         br.openLink.connect(lambda u: QDesktopServices.openUrl(QUrl(u)))
         br.shortcut.connect(self._on_shortcut)
+        br.layoutChanged.connect(lambda: QTimer.singleShot(150, self.refresh_layout))
         br.zoomWheel.connect(lambda d: self.set_zoom_percent(self.zoom_slider.value() + 10 * d))
 
     def _shortcuts(self):
